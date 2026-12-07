@@ -177,3 +177,32 @@ def find_horizontal(bw, W, gap=1, cover=0.25, open_div=40):
     groups = np.split(rows, np.where(np.diff(rows) > 1)[0] + 1)
     ys = [int(g.mean()) for g in groups if len(g)]
     return h_mask, ys
+
+def crop_cells(cells_d, cells_gray_d, min_dark=0.002, max_dark=0.14):
+    result = {}
+    for key in cells_d:
+        binary = cells_d[key]      # ink = 255, grid lines removed
+        gray = cells_gray_d[key]   # the grayscale picture we actually save
+
+        darkness = cell_darkness(binary)
+        if darkness < min_dark or darkness > max_dark:
+            continue
+
+        ink = binary[2:-2, 2:-2] > 0
+
+        rows = np.where(ink.sum(axis=1) >= 2)[0]
+        cols = np.where(ink.sum(axis=0) >= 2)[0]
+        if len(rows) == 0 or len(cols) == 0:
+            continue
+
+        crop = gray[rows[0]:rows[-1] + 1, cols[0]:cols[-1] + 1]
+
+        paper = int(np.median(crop))
+        side = max(crop.shape)
+        square = np.full((side, side), paper, dtype=np.uint8)
+        top = (side - crop.shape[0]) // 2
+        left = (side - crop.shape[1]) // 2
+        square[top:top + crop.shape[0], left:left + crop.shape[1]] = crop
+
+        result[key] = Image.fromarray(square).resize((SQ_WIDTH, SQ_WIDTH))
+    return result
